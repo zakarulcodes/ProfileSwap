@@ -64,6 +64,16 @@ function ns.GetTargets()
             set = function(name) NF:SetProfile(name) end,
         }
     end
+    local DUI = _G.DaylightUI
+    if DUI and DUI.Profiles and DUI.Profiles.Names and DUI.Profiles.Current
+        and DUI.Profiles.Choose and DUI.Profiles.CurrentSlot then
+        targets[#targets + 1] = {
+            key = "DaylightUI", label = "DaylightUI",
+            profiles = function() return DUI.Profiles.Names() end,
+            current = function() return DUI.Profiles.Current() end,
+            set = function(name) DUI.Profiles.Choose(DUI.Profiles.CurrentSlot(), name) end,
+        }
+    end
 
     -- Every loaded AceDB-3.0 database (BigWigs, Questie, Zygor, ...).
     local AceDB = LibStub and LibStub("AceDB-3.0", true)
