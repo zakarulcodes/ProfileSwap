@@ -2,6 +2,10 @@
 local _, ns = ...
 
 local WHATS_NEW = {
+    "|cffffffffv1.1.0|r",
+    "- Character hint: Auto mode can pick a profile per character, with or without the resolution.",
+    "- Characters appear in the list once they have logged in with this version.",
+    "",
     "|cffffffffv1.0.0|r  (first release)",
     "- One profile per device: display mode and resolution, Edit Mode layout, UI scale.",
     "- Controller + Gamepad UI on/off, and the size of the Gamepad UI buttons.",

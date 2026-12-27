@@ -17,7 +17,7 @@ Play WoW: Forever on more than one device? A PC with mouse and keyboard, a TV wi
 
 ## Also
 
-- **Auto mode**: picks the right profile for your screen resolution at login.
+- **Auto mode**: picks the right profile for your screen resolution and character at login.
 - **On-screen picker** you can place anywhere through Edit Mode.
 - **Controller friendly**: Esc > Options > AddOns > ProfileSwap has a Switch button per profile.
 - **Smart reload prompt**: only when something really needs a reload, and it lists what changed.

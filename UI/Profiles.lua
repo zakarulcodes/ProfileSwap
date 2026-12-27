@@ -2,6 +2,8 @@
 local _, ns = ...
 
 local NONE = "(don't change)"
+local CHECKED = "|TInterface\\Buttons\\UI-CheckBox-Check:14|t "
+local UNCHECKED = "|TInterface\\Buttons\\UI-CheckBox-Up:14|t "
 local page, editor
 
 StaticPopupDialogs["PROFILESWAP_DELETE_PROFILE"] = {
@@ -23,7 +25,8 @@ StaticPopupDialogs["PROFILESWAP_DELETE_PROFILE"] = {
 
 local listPopup
 -- items = { {text, value} ... }
-function ns.ShowListPopup(anchor, width, items, onPick)
+-- multi: the popup stays open and onPick returns the clicked button's new text.
+function ns.ShowListPopup(anchor, width, items, onPick, multi)
     if not listPopup then
         local f = ns.Card(UIParent, "card", 0.98)
         f:SetFrameStrata("TOOLTIP")
@@ -63,8 +66,12 @@ function ns.ShowListPopup(anchor, width, items, onPick)
         b:SetPoint("TOPLEFT", 0, -(i - 1) * 24)
         b:SetText(item[1])
         b:SetScript("OnClick", function()
-            f:Hide()
-            onPick(item[2])
+            if multi then
+                b:SetText(onPick(item[2]))
+            else
+                f:Hide()
+                onPick(item[2])
+            end
         end)
         b:Show()
     end
@@ -121,6 +128,9 @@ end
 
 local function RefreshDraftTexts()
     local d = editor.draft
+    editor.chars:SetText(ns.CharacterNames(d.characters, 3)
+        or (editor.autoChars:GetChecked() and "None selected" or "Any character"))
+    editor.chars:SetCursorPosition(0)
     editor.setValue:SetText(d.addonSet or "None")
     editor.displayValue:SetText(d.display and ns.DisplayText(d.display) or "None")
     RefreshDisplayControls()
@@ -157,6 +167,7 @@ end
 
 local function FillForm(profile)
     local e = editor
+    ns.HideListPopup()
     e.id = profile and profile.id
     e.title:SetText(profile and "Edit Profile" or "New Profile")
     e.subtitle:SetText(profile and ("Editing  •  " .. profile.name) or "Fill in the fields below, then Save.")
@@ -171,11 +182,14 @@ local function FillForm(profile)
     else
         e.gamepad:SetChecked(ns.IsGamepadOn())
     end
-    e.auto:SetChecked(ns.IsAutoProfile(profile) and true or false)
+    local useRes, useChars = ns.AutoFlags(profile)
+    e.auto:SetChecked(useRes)
+    e.autoChars:SetChecked(useChars)
     e.draft = {
         addonSet = profile and profile.addonSet,
         display = profile and profile.display and CopyTable(profile.display),
         addonProfiles = profile and CopyTable(profile.addonProfiles or {}) or {},
+        characters = profile and CopyTable(profile.characters or {}) or {},
     }
     -- a saved resolution the monitor list does not offer opens in the Custom box
     local d = e.draft.display
@@ -218,14 +232,10 @@ local function Save()
     p.display = e.draft.display
     p.addonProfiles = e.draft.addonProfiles
 
-    for r, id in pairs(db.autoByRes) do
-        if id == p.id and r ~= res then db.autoByRes[r] = nil end
-    end
-    if e.auto:GetChecked() then
-        db.autoByRes[res] = p.id
-    elseif db.autoByRes[res] == p.id then
-        db.autoByRes[res] = nil
-    end
+    local useChars = e.autoChars:GetChecked() and true or false
+    p.characters = e.draft.characters
+    if useChars and not next(p.characters) then p.characters[UnitGUID("player")] = true end
+    ns.SetAuto(p, e.auto:GetChecked() and true or false, useChars)
 
     ns.Print("Saved profile '" .. name .. "'.")
     ns.Changed()
@@ -247,7 +257,7 @@ local function BuildEditor()
     local e = ns.Card(blocker, "card", 0.98)
     editor = e
     e.blocker = blocker
-    e:SetSize(660, 706)
+    e:SetSize(660, 706) -- taller would not fit at the highest UI scales
     e:SetPoint("CENTER")
     e:SetFrameLevel(100)
     e:EnableMouse(true)
@@ -274,8 +284,45 @@ local function BuildEditor()
     e.auto:SetPoint("LEFT", useCurrent, "RIGHT", 12, 0)
     if e.auto.Text then e.auto.Text:SetText("Automatic for this resolution") end
 
-    Label(e, "Edit Mode Layout Name", 28, -172)
-    e.layout = Box(e, 260, 28, -192)
+    Label(e, "Character hint", 28, -172)
+    e.chars = Box(e, 140, 28, -192)
+    e.chars:SetScript("OnEditFocusGained", e.chars.ClearFocus) -- read only, filled by the buttons
+    e.chars:HookScript("OnEnter", function(self)
+        local guids = ns.SortedCharacters(e.draft.characters)
+        if #guids == 0 then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Characters", 1, 1, 1)
+        for _, guid in ipairs(guids) do GameTooltip:AddLine(ns.CharacterLabel(guid)) end
+        GameTooltip:Show()
+    end)
+    e.chars:HookScript("OnLeave", GameTooltip_Hide)
+    local useCharacter = ns.Button(e, 110, 22, "Use Current", function()
+        e.draft.characters = { [UnitGUID("player")] = true }
+        ns.HideListPopup()
+        RefreshDraftTexts()
+    end)
+    useCharacter:SetPoint("LEFT", e.chars, "RIGHT", 10, 0)
+    local pickCharacters = ns.Button(e, 130, 22, "Pick Characters")
+    pickCharacters:SetPoint("LEFT", useCharacter, "RIGHT", 6, 0)
+    local function CharacterItem(guid)
+        return (e.draft.characters[guid] and CHECKED or UNCHECKED) .. ns.CharacterLabel(guid)
+    end
+    pickCharacters:SetScript("OnClick", function(btn)
+        local items = {}
+        for _, guid in ipairs(ns.SortedCharacters()) do items[#items + 1] = { CharacterItem(guid), guid } end
+        ns.ShowListPopup(btn, 260, items, function(guid)
+            e.draft.characters[guid] = not e.draft.characters[guid] or nil
+            RefreshDraftTexts()
+            return CharacterItem(guid)
+        end, true)
+    end)
+    e.autoChars = CreateFrame("CheckButton", nil, e, "ChatConfigCheckButtonTemplate")
+    e.autoChars:SetPoint("LEFT", pickCharacters, "RIGHT", 8, 0)
+    if e.autoChars.Text then e.autoChars.Text:SetText("Automatic for these characters") end
+    e.autoChars:SetScript("OnClick", RefreshDraftTexts)
+
+    Label(e, "Edit Mode Layout Name", 28, -222)
+    e.layout = Box(e, 260, 28, -242)
     local pickLayout = ns.Button(e, 110, 22, "Pick Layout")
     pickLayout:SetPoint("LEFT", e.layout, "RIGHT", 10, 0)
     pickLayout:SetScript("OnClick", function(btn)
@@ -291,7 +338,7 @@ local function BuildEditor()
 
     e.scale = CreateFrame("Slider", nil, e, "OptionsSliderTemplate")
     e.scale:SetSize(200, 17)
-    e.scale:SetPoint("TOPLEFT", 420, -194)
+    e.scale:SetPoint("TOPLEFT", 420, -244)
     e.scale:SetMinMaxValues(ns.SCALE_MIN, ns.SCALE_MAX)
     e.scale:SetValueStep(0.01)
     e.scale:SetObeyStepOnDrag(true)
@@ -302,17 +349,17 @@ local function BuildEditor()
     end)
 
     e.suppress = CreateFrame("CheckButton", nil, e, "ChatConfigCheckButtonTemplate")
-    e.suppress:SetPoint("TOPLEFT", 24, -236)
+    e.suppress:SetPoint("TOPLEFT", 24, -286)
     if e.suppress.Text then e.suppress.Text:SetText("Suppress 'layout applied' chat messages") end
     e.gamepad = CreateFrame("CheckButton", nil, e, "ChatConfigCheckButtonTemplate")
-    e.gamepad:SetPoint("TOPLEFT", 416, -236)
+    e.gamepad:SetPoint("TOPLEFT", 416, -286)
     if e.gamepad.Text then
         e.gamepad.Text:SetText(ns.HasGamepadUI() and "Controller + Gamepad UI on" or "Controller on")
     end
 
     e.padScale = CreateFrame("Slider", nil, e, "OptionsSliderTemplate")
     e.padScale:SetSize(200, 17)
-    e.padScale:SetPoint("TOPLEFT", 420, -270)
+    e.padScale:SetPoint("TOPLEFT", 420, -320)
     e.padScale:SetMinMaxValues(ns.PAD_SCALE_MIN, ns.PAD_SCALE_MAX)
     e.padScale:SetValueStep(0.05)
     e.padScale:SetObeyStepOnDrag(true)
@@ -324,12 +371,12 @@ local function BuildEditor()
     ns.Tooltip(e.padScale, "Gamepad UI buttons size", "Size of the Gamepad UI's on-screen button wheel. Edit Mode has no size option for it.")
 
     -- AddOn set
-    Label(e, "AddOn Set", 28, -316)
+    Label(e, "AddOn Set", 28, -366)
     e.setValue = ns.Text(e, "", "GameFontHighlight", 1, 1, 1)
-    e.setValue:SetPoint("TOPLEFT", 28, -338)
+    e.setValue:SetPoint("TOPLEFT", 28, -388)
     e.setValue:SetWidth(170)
     local pickSet = ns.Button(e, 110, 22, "Pick Set")
-    pickSet:SetPoint("TOPLEFT", 214, -334)
+    pickSet:SetPoint("TOPLEFT", 214, -384)
     pickSet:SetScript("OnClick", function(btn)
         local items = { { "None", false } }
         for _, n in ipairs(ns.SortedSetNames()) do items[#items + 1] = { n, n } end
@@ -350,9 +397,9 @@ local function BuildEditor()
     manage:SetPoint("LEFT", noSet, "RIGHT", 6, 0)
 
     -- Display
-    Label(e, "Display", 28, -372)
+    Label(e, "Display", 28, -422)
     e.displayValue = ns.Text(e, "", "GameFontHighlight", 1, 1, 1)
-    e.displayValue:SetPoint("TOPLEFT", 28, -394)
+    e.displayValue:SetPoint("TOPLEFT", 28, -444)
     e.displayValue:SetWidth(170)
 
     -- A new display setting starts from the current one.
@@ -369,7 +416,7 @@ local function BuildEditor()
     end
 
     e.modeButton = ns.Button(e, 220, 22, "")
-    e.modeButton:SetPoint("TOPLEFT", 214, -390)
+    e.modeButton:SetPoint("TOPLEFT", 214, -440)
     e.modeButton:SetScript("OnClick", function(btn)
         local items = { { NONE, false } }
         for _, mode in ipairs(ns.AvailableDisplayModes()) do items[#items + 1] = { mode.name, mode } end
@@ -399,7 +446,7 @@ local function BuildEditor()
     ns.Tooltip(noDisplay, "No display change", "Switching to this profile leaves the display alone.")
 
     e.resButton = ns.Button(e, 220, 22, "")
-    e.resButton:SetPoint("TOPLEFT", 214, -418)
+    e.resButton:SetPoint("TOPLEFT", 214, -468)
     e.resButton:SetScript("OnClick", function(btn)
         local d = EnsureDisplay()
         local items = { { "Default", "auto" } }
@@ -447,10 +494,10 @@ local function BuildEditor()
     end
 
     -- Addon profiles
-    ns.AccentText(e, "Addon Profiles"):SetPoint("TOPLEFT", 28, -460)
+    ns.AccentText(e, "Addon Profiles"):SetPoint("TOPLEFT", 28, -510)
     local box = ns.Card(e, "row")
-    box:SetPoint("TOPLEFT", 24, -480)
-    box:SetSize(612, 160)
+    box:SetPoint("TOPLEFT", 24, -530)
+    box:SetSize(612, 110)
     local scroll = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 6, -6)
     scroll:SetPoint("BOTTOMRIGHT", -26, 6)
@@ -503,6 +550,8 @@ local function ProfileRow(parent)
     row.name:SetPoint("TOPLEFT", 12, -8)
     row.sub = ns.Text(row, "", "GameFontHighlightSmall", 0.75, 0.8, 0.85)
     row.sub:SetPoint("BOTTOMLEFT", 12, 10)
+    row.sub:SetPoint("BOTTOMRIGHT", -240, 10) -- stop before the buttons
+    row.sub:SetWordWrap(false)
     row.delete = ns.Button(row, 70, 22, "Delete")
     row.delete:SetPoint("RIGHT", -10, 0)
     row.edit = ns.Button(row, 60, 22, "Edit")
@@ -517,8 +566,11 @@ local function FillRow(row, p, isActive, mode)
     if ns.IsAutoProfile(p) then name = name .. "  |cff66ccffAUTO|r" end
     if isActive then name = name .. "  |cff999999(" .. (mode == "manual" and "Manual" or "Auto") .. ")|r" end
     row.name:SetText(name)
+    -- names go early: a long line is cut off at the end
+    local res = p.resolution or "?"
+    if p.autoChars then res = (p.autoRes and res or "Any resolution") .. "  •  " .. ns.CharacterNames(p.characters, 3) end
     row.sub:SetText(string.format("%s  •  Layout: %s  •  Scale: %s",
-        p.resolution or "?", p.layout or "?", p.scale and string.format("%.2f", p.scale) or "default"))
+        res, p.layout or "?", p.scale and string.format("%.2f", p.scale) or "default"))
     row.activate:SetText(isActive and "Active" or "Activate")
     row.activate:SetEnabledState(not isActive)
     row.activate:SetScript("OnClick", function() ns.SelectProfile(p.id, true) end)

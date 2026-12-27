@@ -44,7 +44,7 @@ Each profile can set any of these:
 
 Plus:
 
-- **Auto mode**: picks the right profile from your screen resolution at login.
+- **Auto mode**: picks the right profile from your screen resolution and character at login.
 - **On-screen picker** you can place anywhere through Edit Mode, or attach to the minimap, chat or any other frame.
 - **Smart reload prompts**: only asks for a reload when the addon list really changed, and cancels the prompt if you switch back.
 - **Two skins**: Neon (default) and Plain, switchable in the window footer.
@@ -87,8 +87,8 @@ Open it with `/pswap`. Drag it by the title bar; it remembers where you put it. 
 
 ### Profiles
 
-- **Active Profile** shows what is in use now, marked **AUTO** if it is the automatic profile for its resolution.
-- **All Profiles** lists the rest, each with:
+- **Active Profile** shows what is in use now, marked **AUTO** if it is an automatic profile.
+- **All Profiles** lists the rest (with the assigned characters, if any), each with:
   - **Activate**: switch to it now (this also switches to Manual mode).
   - **Edit**: open the profile editor.
   - **Delete**: remove it (asks first).
@@ -99,7 +99,9 @@ Open it with `/pswap`. Drag it by the title bar; it remembers where you put it. 
 |---|---|
 | **Profile Name** | Required. Used by the picker and `/pswap <name>`. |
 | **Resolution hint** | The screen resolution this profile is for, e.g. `3840x2160`. **Use Current** fills in your current one. |
-| **Automatic for this resolution** | Auto mode picks this profile whenever the screen has that resolution. Only one profile per resolution. |
+| **Automatic for this resolution** | Auto mode picks this profile when the screen has that resolution. |
+| **Character hint** | The characters this profile is for. **Use Current** selects the one you are on, **Pick Characters** ticks several. A character is listed once it has logged in with ProfileSwap. |
+| **Automatic for these characters** | Auto mode picks this profile only for those characters. See [Auto mode](#auto-mode). |
 | **Edit Mode Layout Name** | Optional. **Pick Layout** lists your saved layouts. Leave empty to not change layouts. |
 | **UI Scale** | Slider from 0.65 to 1.15. |
 | **Suppress 'layout applied' chat messages** | Hides the game's chat line when the layout switches. |
@@ -148,7 +150,18 @@ Dragging the bar in Edit Mode always sets it back to a free position.
 
 ## Auto mode
 
-In Auto mode ProfileSwap looks at your screen resolution and applies the profile marked **Automatic** for it:
+In Auto mode ProfileSwap looks at your screen resolution and your character. The two **Automatic** boxes of a profile say which of them must match:
+
+| For this resolution | For these characters | Applied |
+|---|---|---|
+| ticked | ticked | to these characters at this resolution |
+| | ticked | to these characters at any resolution |
+| ticked | | to any character at this resolution |
+| | | never automatically |
+
+If several profiles match, the one higher up in this table wins. Only one profile can hold the same combination: the one saved last takes it over, and chat says so. A profile that loses its last character this way stays automatic for its resolution only, unless another profile already is.
+
+It applies the matching profile:
 
 - 4 seconds after login or `/reload`
 - when the resolution changes during play (for example moving the game to another screen)
@@ -185,7 +198,7 @@ If you use Titan Panel, Bazooka, ChocolateBar or another broker display, a **Pro
 ## FAQ and troubleshooting
 
 **Nothing happens at login.**
-Check that a profile is ticked as **Automatic** for your current resolution (Overview shows it), and that **Pause all automation** is off.
+Check that a profile is ticked as **Automatic** for your current resolution (Overview shows it) or character, and that **Pause all automation** is off.
 
 **The Gamepad UI does not turn on.**
 Turn it on once yourself in the game settings, then edit and save the profile that uses it. ProfileSwap remembers the game's own "on" value from that moment.

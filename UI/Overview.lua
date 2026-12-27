@@ -5,7 +5,7 @@ local QUICK_START = table.concat({
     "1. Create a profile for each setup on the Profiles tab (e.g. PC, TV and Steam Deck).",
     "2. Build AddOn sets on the AddOn Sets tab if each setup needs different addons.",
     "3. Edit each profile: display, layout, scale, controller, set and addon profiles.",
-    "4. Tick \"Automatic for this resolution\" so it switches by itself.",
+    "4. Tick \"Automatic for this resolution\" and/or \"...for these characters\" so it switches by itself.",
     "5. Switch any time with Activate, the on-screen picker or /pswap <profile>.",
     "",
     "See What's New for changes, and the footer to change the skin.",

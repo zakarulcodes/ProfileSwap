@@ -24,8 +24,12 @@ end
 --     display       { [gx CVar] = value } or nil
 --     addonSet      name of a set in DB.sets, or nil
 --     addonProfiles { [targetKey] = profileName }
+--     characters    { [guid] = true } picked in the editor, or nil
+--     autoChars     automatic for those characters
+--     autoRes       with autoChars: only at the profile's resolution
 --   }
---   autoByRes[res] = profile id picked automatically at that resolution
+--   autoByRes[res] = profile id picked automatically at that resolution, any character
+--   characters[guid] = { name, realm, class }, filled at login
 --   manual         = profile id, or nil for Auto
 --   sets[name]     = { [addonName] = true }
 --   known[addon]   = true once ProfileSwap has seen it (unknown addons are never disabled)
@@ -35,6 +39,7 @@ local DEFAULTS = {
     nextID = 0,
     profiles = {},
     autoByRes = {},
+    characters = {},
     manual = nil,
     sets = {},
     known = nil,
@@ -163,10 +168,6 @@ function ns.DeleteProfile(id)
     ns.Changed()
 end
 
-function ns.IsAutoProfile(p)
-    return p and p.resolution and ns.DB().autoByRes[p.resolution] == p.id
-end
-
 -- Returns profile or nil, and mode: "manual", "auto" or "none".
 function ns.ResolveProfile()
     local db = ns.DB()
@@ -174,7 +175,7 @@ function ns.ResolveProfile()
         if db.profiles[db.manual] then return db.profiles[db.manual], "manual" end
         db.manual = nil -- deleted profile: fall back to Auto
     end
-    local id = db.autoByRes[ns.CurrentResolution()]
+    local id = ns.AutoProfileID(ns.CurrentResolution())
     if id and db.profiles[id] then return db.profiles[id], "auto" end
     return nil, "none"
 end
@@ -192,7 +193,7 @@ function ns.Evaluate(verbose, force)
     end
     local profile, mode = ns.ResolveProfile()
     if not profile then
-        if verbose then ns.Print("No profile for resolution " .. ns.CurrentResolution() .. " (Auto mode).") end
+        if verbose then ns.Print("No profile for this character at " .. ns.CurrentResolution() .. " (Auto mode).") end
         ns.Changed()
         return
     end
@@ -251,6 +252,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
         C_Timer.After(0.5, function() ns.BuildPicker() end)
     elseif event == "PLAYER_LOGIN" then
         ns.RememberGamepadStyle()
+        ns.RememberCharacter()
         ns.Changed()
         -- once per login / reload; manual choices apply instantly
         C_Timer.After(4, function()

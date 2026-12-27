@@ -1,5 +1,11 @@
 # ProfileSwap
 
+## 1.1.0
+
+- Character hint: Auto mode can pick a profile per character, together with the resolution or on its own.
+- Characters appear in the editor's list once they have logged in with this version.
+- Saving a profile now says in chat when it takes "automatic" away from another one.
+
 ## 1.0.1
 
 - Now also available on Wago. No changes to the addon itself.
